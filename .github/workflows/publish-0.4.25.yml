@@ -13,7 +13,7 @@ concurrency:
 jobs:
   replicate:
     if: github.repository == 'abdullaaliev/calup-releases'
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
@@ -47,7 +47,7 @@ jobs:
             --base-sha256 0af8d9bf63a2b87f5437e61f98cbd62a4c8319f8c4f863f8f88d6e7af8a0cf13 \
             --target-sha256 3d2069cabac2ddcf276b496fab3cd3aeab3506c81e2adb02b3152a72ef3f62a4 \
             --patch-sha256 e8821b11b60012c02f3b7528f5efc2615b19817180d32f499e58e2186cf19bb3
-          (cd work && sha256sum --check calup-0.4.25-36.apk.sha256)
+          (cd work && shasum -a 256 --check calup-0.4.25-36.apk.sha256)
 
       - name: Upload verified APK and checksum to draft
         shell: bash
