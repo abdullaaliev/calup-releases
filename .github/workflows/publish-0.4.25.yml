@@ -1,0 +1,62 @@
+name: Replicate signed Calup 0.4.25 APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: calup-release-v0.4.25
+  cancel-in-progress: false
+
+jobs:
+  replicate:
+    if: github.repository == 'abdullaaliev/calup-releases'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out public replication package
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Require existing draft release
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh release view v0.4.25 --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" = true
+
+      - name: Download public base APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          gh release download v0.4.24 --repo "$GITHUB_REPOSITORY" --pattern 'calup-0.4.24-35.apk' --dir work
+
+      - name: Reproduce and verify exact signed APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/apk-replication/replicate_apk.py \
+            work/calup-0.4.24-35.apk \
+            tools/apk-replication/calup-0.4.25-36.replica.zip \
+            work/calup-0.4.25-36.apk \
+            --base-sha256 0af8d9bf63a2b87f5437e61f98cbd62a4c8319f8c4f863f8f88d6e7af8a0cf13 \
+            --target-sha256 3d2069cabac2ddcf276b496fab3cd3aeab3506c81e2adb02b3152a72ef3f62a4 \
+            --patch-sha256 e8821b11b60012c02f3b7528f5efc2615b19817180d32f499e58e2186cf19bb3
+          (cd work && sha256sum --check calup-0.4.25-36.apk.sha256)
+
+      - name: Upload verified APK and checksum to draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh release view v0.4.25 --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" = true
+          gh release upload v0.4.25 \
+            work/calup-0.4.25-36.apk \
+            work/calup-0.4.25-36.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --clobber
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.4.25" \
+            --jq '.assets[] | [.name, .size, .digest] | @tsv'
