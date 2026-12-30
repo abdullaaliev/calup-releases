@@ -13,7 +13,7 @@ concurrency:
 jobs:
   replicate:
     if: github.repository == 'abdullaaliev/calup-releases'
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
@@ -47,7 +47,7 @@ jobs:
             --base-sha256 0af8d9bf63a2b87f5437e61f98cbd62a4c8319f8c4f863f8f88d6e7af8a0cf13 \
             --target-sha256 3d2069cabac2ddcf276b496fab3cd3aeab3506c81e2adb02b3152a72ef3f62a4 \
             --patch-sha256 e8821b11b60012c02f3b7528f5efc2615b19817180d32f499e58e2186cf19bb3
-          (cd work && shasum -a 256 --check calup-0.4.25-36.apk.sha256)
+          (cd work && sha256sum --check calup-0.4.25-36.apk.sha256)
 
       - name: Upload verified APK and checksum to draft
         shell: bash
@@ -60,3 +60,24 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --clobber
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.4.25" \
             --jq '.assets[] | [.name, .size, .digest] | @tsv'
+
+      - name: Verify server assets and publish release
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.4.25" > work/release.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          release = json.loads(Path('work/release.json').read_text())
+          assert release['tag_name'] == 'v0.4.25' and release['draft'] and not release['prerelease']
+          expected = {
+              'calup-0.4.25-36.apk': (42846930, 'sha256:3d2069cabac2ddcf276b496fab3cd3aeab3506c81e2adb02b3152a72ef3f62a4'),
+              'calup-0.4.25-36.apk.sha256': (86, 'sha256:f45b514251ec75dfabdbbd9b739296f99953fb6780d23a3069f08d0faa83a351'),
+          }
+          for name, (size, digest) in expected.items():
+              asset = next(a for a in release['assets'] if a['name'] == name)
+              assert asset['state'] == 'uploaded' and asset['size'] == size and asset['digest'] == digest
+              print('Verified server asset:', name, size, digest)
+          PY
+          gh release edit v0.4.25 --repo "$GITHUB_REPOSITORY" --draft=false --latest
